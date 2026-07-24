@@ -1,0 +1,37 @@
+version: 1
+project:
+  title: Vertical Waves in Gaia DR2
+  subtitle: Reproducing the vertical structure of the solar neighbourhood
+  description: >-
+    An ASTRA reproduction of Bennett & Bovy (2019), tracing the Sun's
+    displacement from the Galactic mid-plane, the North/South number-count
+    asymmetry, and the vertical-velocity wave in Gaia DR2, APOGEE DR14, and
+    GALAH DR2.1.
+  subject: Reproduction
+  venue:
+    title: Lightcone Research
+  open_access: true
+  github: https://github.com/NolanKoblischke/myst_proto
+  date: 2026-07-24
+  thumbnail: results/baseline/summary_plot/summary_plot.png
+  keywords:
+    - Milky Way
+    - Gaia DR2
+    - Galactic dynamics
+    - vertical waves
+    - solar neighbourhood
+    - reproducibility
+  abbreviations:
+    DR2: Data Release 2
+    RVS: Radial Velocity Spectrometer
+    APOGEE: Apache Point Observatory Galactic Evolution Experiment
+    GALAH: Galactic Archaeology with HERMES
+    CMD: colour-magnitude diagram
+  plugins:
+    - https://github.com/LightconeResearch/MySTRA/releases/download/v0.0.7/mystra.mjs
+  toc:
+    - file: index.md
+
+site:
+  template: https://github.com/EiffL/astra-article-theme.git
+  title: Vertical Waves in Gaia DR2

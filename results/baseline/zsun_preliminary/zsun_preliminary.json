@@ -1,0 +1,13 @@
+{
+  "value": 20.341069348642392,
+  "error": 0.6752524718250089,
+  "bootstrap_n": 100000,
+  "n_colour_bins": 15,
+  "units": "pc",
+  "mcmc_protocol": "paper_single_chain_discard_10pct",
+  "mcmc_walkers": 100,
+  "mcmc_steps": 1000,
+  "mcmc_burn": 0,
+  "bootstrap_protocol": "paper_bug",
+  "asymmetry_correction": "iterate"
+}

@@ -1,0 +1,12 @@
+# ASTRA Analysis
+__pycache__/
+*.py[cod]
+.venv/
+.ipynb_checkpoints/
+.DS_Store
+.langfuse/
+_build/
+.myst/
+
+# Data cache (raw downloads from Gaia/APOGEE/GALAH; rebuildable)
+data/

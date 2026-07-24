@@ -1,0 +1,917 @@
+# ASTRA Analysis Specification
+# Documentation: https://github.com/LightconeResearch/astra-spec
+
+id: vwaves
+version: "0.0.12"
+name: "Vertical Waves in Gaia DR2"
+
+description: |
+  Reproduction of Bennett & Bovy (2019, MNRAS 482, 1417;
+  arXiv:1809.03507) measuring the North/South number-count asymmetry,
+  mean vertical velocity, and the Sun's height above the Galactic
+  mid-plane using Gaia DR2, APOGEE DR14, and GALAH DR2.1.
+
+container: Containerfile
+
+inputs:
+  - id: gaia_dr2_number_counts
+    type: data
+    description: |
+      Gaia DR2 source-catalog query for the number-count sample:
+      main-sequence stars in 250 pc cylinders around the Sun
+      (1/parallax * cos(b) < 0.25), 7 < G < 17, parallax_over_error > 5,
+      colour bins in BP-RP from 0.7 to 2.1 in 0.1 mag steps. Query is
+      executed against the Gaia archive (gaiadr2.gaia_source).
+
+  - id: gaia_dr2_rv_sample
+    type: data
+    description: |
+      Gaia DR2 source-catalog query restricted to stars with a
+      published radial_velocity, parallax_over_error > 5, used for the
+      Gaia RVS arm of the vertical-velocity analysis (paper Section 4).
+
+  - id: apogee_dr14
+    type: data
+    description: |
+      APOGEE DR14 allStar catalog (allStar-l31c.2.fits, ~1.7 GB) from
+      SDSS DR14, providing high-resolution near-IR radial velocities.
+      Cross-matched with Gaia DR2 for parallax-based distances.
+      Source URL:
+      https://data.sdss.org/sas/dr14/apogee/spectro/redux/r8/stars/l31c/l31c.2/allStar-l31c.2.fits
+
+  - id: galah_dr2
+    type: data
+    description: |
+      GALAH DR2.1 catalog of high-resolution optical spectra and radial
+      velocities. Loaded from the AAO Data Central FITS release at
+      https://cloud.datacentral.org.au/teamdata/GALAH/public/GALAH_DR2/GALAH_DR2.1_catalog.fits
+      which carries the paper's `rv_obst` (observer-frame RV) column.
+      Cross-matched to Gaia DR2 via the CDS X-Match service against
+      vizier:I/345/gaia2 (positional match on RAJ2000/DEJ2000 within
+      2 arcsec, closest neighbour per GALAH row), reproducing the
+      `gaia_tools.load.galah(dr=2, xmatch='gaiadr2')` flow used in the
+      paper's `VerticalVelocities.ipynb`. Galactic l/b are computed from
+      ICRS via astropy `SkyCoord.galactic` (the CDS Gaia view does not
+      export l/b directly).
+
+outputs:
+  - id: colour_magnitude_selection
+    label: "Colour-magnitude selection"
+    type: figure
+    description: |
+      Hexbin colour–absolute-magnitude diagram of the CMD-source sample
+      with selection boxes overlaid (BP-RP from 0.7 to 2.2 in 0.1-mag
+      steps; per-bin ±2σ Gaussian window) and a step histogram of
+      N_stars per colour bin in a subplot below. Mirrors paper Fig 1
+      (`cmd_hist.pdf`).
+    inputs: [gaia_dr2_number_counts]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+    recipe:
+      command: python scripts/colour_magnitude_selection.py
+
+  - id: cmd_gaussfit
+    label: "Main-sequence Gaussian fits"
+    type: figure
+    description: |
+      Three-panel histogram of M_G in selected BP-RP colour bins
+      (1.0–1.1, 1.5–1.6, 2.0–2.1) with the paper's `findbin` Gaussian
+      fit overlaid and the ±2σ window marked as dotted vertical lines.
+      Mirrors paper Fig 2 (`CMD_gaussfit.pdf`).
+    inputs: [gaia_dr2_number_counts, colour_magnitude_selection]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+    recipe:
+      command: python scripts/cmd_gaussfit.py
+
+  - id: number_count_profiles
+    label: "Vertical number-count profiles"
+    type: figure
+    description: |
+      Vertical number-count profiles n(z) for every BP-RP colour bin
+      with the best-fit double-sech² model overlaid as a dashed line,
+      stacked vertically and split into a blue (lower BP-RP) and red
+      (higher BP-RP) panel; residual subplots below show
+      (N - Model)/Model. Mirrors paper Fig 3 (`ncounts.pdf`).
+    inputs: [gaia_dr2_number_counts, colour_magnitude_selection]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - vertical_density_model
+      - number_count_dz_bin
+      - zsun_fit_method
+    recipe:
+      command: python scripts/number_count_profiles.py
+
+  - id: zsun_preliminary
+    label: "Preliminary solar height"
+    type: metric
+    description: |
+      Solar height above the Galactic mid-plane in parsec, before any
+      asymmetry correction (bootstrap mean of per-colour-bin
+      double-sech^2 fits to N(z)). Target value (paper): 20.3 +/- 0.7 pc.
+    inputs: [number_count_profiles]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - vertical_density_model
+      - number_count_dz_bin
+      - zsun_fit_method
+    recipe:
+      command: python scripts/fit_zsun.py
+
+  - id: zsun_iterated
+    label: "Asymmetry-corrected solar height"
+    type: metric
+    description: |
+      Solar height above the Galactic mid-plane in parsec, after the
+      asymmetry-correction iteration (refits N(z) with the spline-smoothed
+      A(|z|) folded in). Target value (paper): 20.8 +/- 0.3 pc.
+    inputs: [number_count_profiles]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - vertical_density_model
+      - number_count_dz_bin
+      - zsun_fit_method
+      - asymmetry_correction_iteration
+    recipe:
+      command: python scripts/fit_zsun.py
+
+  - id: zsun_per_bin
+    label: "Solar height by colour bin"
+    type: figure
+    description: |
+      Per-colour-bin solar height before vs after the asymmetry-correction
+      iteration, with errorbars from the per-bin MCMC fits. Mirrors paper
+      Fig 5 (`zsun.pdf`).
+    inputs: [number_count_profiles]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - vertical_density_model
+      - number_count_dz_bin
+      - zsun_fit_method
+      - asymmetry_correction_iteration
+    recipe:
+      command: python scripts/fit_zsun.py
+
+  - id: number_count_asymmetry
+    label: "North/South number-count asymmetry"
+    type: figure
+    description: |
+      North/South number-count asymmetry A(|z|) =
+      (n(+|z|) - n(-|z|)) / (n(+|z|) + n(-|z|)) versus |z|, combined
+      across colour bins after correcting for the fitted z_sun.
+      Black triangles with errorbars show the bootstrap-mean of medians
+      per |z| bin; per-colour-bin scatter is overlaid as small dots
+      coloured by `plasma`; twin error pillars at the bottom show the
+      median per-bin error (black) and per-bin std (purple). Mirrors
+      paper Fig 6 (`asymmetry.pdf`).
+    inputs: [number_count_profiles, zsun_iterated]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - vertical_density_model
+      - number_count_dz_bin
+      - zsun_fit_method
+      - asymmetry_correction_iteration
+    recipe:
+      command: python scripts/number_count_asymmetry.py
+
+  - id: vertical_velocity_profile
+    label: "Mean vertical-velocity profiles"
+    type: figure
+    description: |
+      Mean vertical velocity <W>(z) for Gaia RV / GALAH / APOGEE,
+      computed as a running median over the same heliocentric distances
+      shifted to galactocentric by adding z_sun. Three stacked panels.
+      Mirrors paper Fig 7 (`3vel.pdf`).
+    inputs: [gaia_dr2_rv_sample, apogee_dr14, galah_dr2, zsun_iterated]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - w_sun_value
+      - vz_running_median_bins
+      - vz_per_survey_radius
+    recipe:
+      command: python scripts/vertical_velocity_profile.py
+
+  - id: cmd_velocity_samples
+    label: "Radial-velocity sample CMDs"
+    type: figure
+    description: |
+      Three-panel hexbin colour–magnitude diagrams (Gaia RV / GALAH /
+      APOGEE) of the velocity samples after the per-survey cylinder
+      cut, mirroring the paper's CMD_vel.pdf (Fig 2 of the velocity
+      arm).
+    inputs: [gaia_dr2_rv_sample, apogee_dr14, galah_dr2]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - vz_per_survey_radius
+    recipe:
+      command: python scripts/cmd_velocity_samples.py
+
+  - id: summary_plot
+    label: "Asymmetry and velocity summary"
+    type: figure
+    description: |
+      Two-panel summary: A(z) on top (mirrored across z=0 to highlight
+      the antisymmetric structure) and <W>(z) for Gaia RV below.
+      Mirrors paper Fig 8 (`summary_plot.pdf`).
+    inputs: [gaia_dr2_rv_sample, zsun_iterated, number_count_asymmetry]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - vertical_density_model
+      - number_count_dz_bin
+      - zsun_fit_method
+      - asymmetry_correction_iteration
+      - w_sun_value
+      - vz_running_median_bins
+      - vz_per_survey_radius
+    recipe:
+      command: python scripts/summary_plot.py
+
+  - id: completeness_check
+    label: "Completeness diagnostics"
+    type: figure
+    description: |
+      Diagnostic figure verifying the completeness assumptions
+      (parallax-quality and astrometric-quality cuts have negligible
+      effect on the wave signal), mirroring the paper's
+      CompletenessChecks notebook.
+    inputs: [gaia_dr2_number_counts]
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - number_count_dz_bin
+    recipe:
+      command: python scripts/completeness_checks.py
+
+  - id: conclusion
+    label: "Reproduction summary"
+    type: report
+    description: |
+      Markdown report comparing the replicated z_sun, asymmetry shape,
+      and <V_z> dip location against the paper's published values, and
+      discussing any residual differences. Embeds every paper-style
+      figure produced by the pipeline.
+    inputs:
+      - colour_magnitude_selection
+      - cmd_gaussfit
+      - number_count_profiles
+      - zsun_preliminary
+      - zsun_iterated
+      - zsun_per_bin
+      - number_count_asymmetry
+      - vertical_velocity_profile
+      - cmd_velocity_samples
+      - summary_plot
+      - completeness_check
+    decisions:
+      - distance_estimator
+      - parallax_quality_cut
+      - astrometric_quality_cut
+      - magnitude_range
+      - colour_bin_step
+      - magnitude_window_per_colour
+      - vertical_density_model
+      - number_count_dz_bin
+      - zsun_fit_method
+      - asymmetry_correction_iteration
+      - w_sun_value
+      - vz_running_median_bins
+      - vz_per_survey_radius
+    recipe:
+      command: python scripts/summarize.py
+
+decisions:
+  distance_estimator:
+    label: "Distance Estimator from Parallax"
+    tags: [data_processing]
+    rationale: |
+      Distance enters every part of the analysis. Direct parallax
+      inversion is unbiased only for high-S/N parallaxes and breaks
+      down for fainter stars; a Bayesian prior (Bailer-Jones et al.
+      2018) is more robust at low S/N but introduces prior dependence.
+    default: parallax_inversion
+    options:
+      parallax_inversion:
+        label: "1 / parallax"
+        description: |
+          Direct inversion d = 1/parallax. The paper uses this together
+          with parallax_over_error > 5 (~20% error), bounding the
+          sample to about 2 kpc.
+        insights: [distance_inversion_1_over_parallax]
+      bailer_jones_2018:
+        label: "Bailer-Jones 2018 Bayesian distances"
+        description: |
+          Use the Bailer-Jones et al. (2018) geometric distance
+          posterior (exponentially-decreasing-space-density prior).
+
+  parallax_quality_cut:
+    label: "Parallax-Quality Cut"
+    tags: [data_processing]
+    rationale: |
+      Tighter parallax cuts produce cleaner samples but reduce
+      statistics, especially at large |z|.
+    default: gt_5
+    options:
+      gt_5:
+        label: "parallax_over_error > 5"
+        description: "20% maximum parallax error; the paper's choice."
+        insights:
+          - parallax_quality_cut_number_counts
+          - parallax_quality_cut_velocity_sample
+      gt_10:
+        label: "parallax_over_error > 10"
+        description: "10% maximum parallax error; more conservative."
+
+  astrometric_quality_cut:
+    label: "Lindegren+2018 Astrometric Quality Cut"
+    tags: [data_processing]
+    rationale: |
+      The Lindegren+2018 unit-weight-error and BP/RP excess-factor cuts
+      remove a few percent of stars per colour bin and are recommended
+      by the Gaia consortium, but the paper omits them to maximise
+      completeness.
+    default: none
+    options:
+      none:
+        label: "No astrometric quality cut"
+        description: |
+          Paper choice. Justified as preserving completeness; tested
+          and shown not to change the main conclusions.
+        insights: [no_astrometric_quality_cut]
+      lindegren_2018:
+        label: "Apply Lindegren+2018 cuts"
+        description: |
+          Apply the unit-weight error cut and BP/RP excess-factor cut
+          recommended by Gaia Collaboration et al. (2018a).
+
+  magnitude_range:
+    label: "G-Magnitude Range"
+    tags: [data_processing]
+    rationale: |
+      Faint and bright magnitude limits set completeness boundaries.
+      The paper uses 7 < G < 17 to avoid known incompleteness at
+      G < 7 and faint-end issues.
+    default: g_7_to_17
+    options:
+      g_7_to_17:
+        label: "7 < G < 17"
+        description: "Paper choice."
+        insights: [magnitude_range_7_to_17]
+      g_8_to_17:
+        label: "8 < G < 17"
+        description: "Slightly more conservative bright cut."
+      g_7_to_16:
+        label: "7 < G < 16"
+        description: |
+          Brighter faint limit, reducing the |z| reach but improving
+          per-star astrometric precision.
+
+  colour_bin_step:
+    label: "BP-RP Colour Bin Step"
+    tags: [analysis]
+    rationale: |
+      Wider bins give more stars per bin (better statistics in the
+      asymmetry); narrower bins reduce within-bin colour mixing but
+      increase Poisson noise.
+    default: step_0p1
+    options:
+      step_0p1:
+        label: "0.1 mag steps from BP-RP = 0.7 to 2.1"
+        description: "Paper choice (14 colour bins)."
+        insights: [colour_bin_edges_bp_rp]
+      step_0p05:
+        label: "0.05 mag steps from BP-RP = 0.7 to 2.1"
+        description: "Twice as many, half as wide."
+      step_0p2:
+        label: "0.2 mag steps from BP-RP = 0.7 to 2.1"
+        description: "Half as many, twice as wide."
+
+  magnitude_window_per_colour:
+    label: "Per-Colour-Bin Absolute-Magnitude Window"
+    tags: [analysis]
+    rationale: |
+      Within each colour bin, the absolute-magnitude window selects
+      main-sequence stars and rejects giants. The width controls the
+      level of giant contamination vs main-sequence completeness.
+    default: gaussian_2sigma
+    options:
+      gaussian_2sigma:
+        label: "2-sigma window from Gaussian fit to MS peak"
+        description: "Paper choice."
+        insights: [magnitude_bin_2sigma_gaussian]
+      gaussian_1p5sigma:
+        label: "1.5-sigma window"
+        description: "Narrower, fewer giants but smaller sample."
+      gaussian_3sigma:
+        label: "3-sigma window"
+        description: "Wider, larger sample but more giant contamination."
+
+  vertical_density_model:
+    label: "Vertical Number-Count Model"
+    tags: [analysis]
+    rationale: |
+      The functional form of n(z) sets the inferred z_sun and the
+      reference model from which the asymmetry is measured.
+    default: double_sech2
+    options:
+      double_sech2:
+        label: "Two-component sech^2"
+        description: |
+          N(z) = N0 * sech^2((z+z_sun)/(2 H1)) + f * sech^2((z+z_sun)/(2 H2)).
+          Paper choice.
+        insights: [vertical_density_model_two_sech2]
+      single_sech2:
+        label: "Single sech^2"
+        description: "One-component fit; should be a worse fit."
+      double_exponential:
+        label: "Two-component exponential"
+        description: |
+          N(z) = N0 * exp(-|z+z_sun|/H1) + f * exp(-|z+z_sun|/H2).
+
+  number_count_dz_bin:
+    label: "Vertical Number-Count Bin Width"
+    tags: [analysis]
+    rationale: |
+      The bin width Delta_z affects Poisson noise per bin and the
+      effective spatial resolution of the fitted profile and asymmetry.
+    default: dz_25pc
+    options:
+      dz_25pc:
+        label: "Delta_z = 25 pc"
+        description: "Paper choice."
+        insights: [vertical_density_model_two_sech2]
+      dz_50pc:
+        label: "Delta_z = 50 pc"
+        description: "Coarser binning, smaller Poisson errors per bin."
+      dz_10pc:
+        label: "Delta_z = 10 pc"
+        description: "Finer binning, larger Poisson errors per bin."
+
+  zsun_fit_method:
+    label: "z_sun Fit Method"
+    tags: [analysis]
+    rationale: |
+      How z_sun is fitted from the colour bins changes the central
+      value and uncertainty.
+    default: mcmc_per_colour_then_bootstrap_mean
+    options:
+      mcmc_per_colour_then_bootstrap_mean:
+        label: "Per-colour MCMC, mean across bins via bootstrap"
+        description: |
+          Maximum-likelihood optimization for an initial point, then
+          MCMC per colour bin; final z_sun is the bootstrapped mean of
+          per-bin best-fit values. Paper choice.
+        insights: [zsun_fit_method_mcmc_per_colour_bin]
+      optimize_only:
+        label: "Maximum-likelihood optimization only"
+        description: "Skip MCMC; use the optimizer's value and Hessian errors."
+      joint_fit_all_bins:
+        label: "Joint fit across all colour bins"
+        description: |
+          Treat the colour bins as one likelihood with shared z_sun,
+          per-bin nuisance parameters.
+
+  asymmetry_correction_iteration:
+    label: "Asymmetry-Corrected z_sun Iteration"
+    tags: [analysis]
+    rationale: |
+      The paper iterates: fit z_sun -> compute asymmetry -> refit z_sun
+      using the asymmetry-corrected counts. The first pass gives
+      20.3 +/- 0.7 pc; the corrected pass gives 20.8 +/- 0.3 pc.
+    default: iterate
+    options:
+      iterate:
+        label: "Iterate (paper procedure)"
+        description: |
+          Use the spline-smoothed asymmetry to correct N(z) before the
+          final z_sun fit.
+        insights:
+          - zsun_preliminary_bootstrap_value
+          - zsun_final_asymmetry_corrected
+      single_pass:
+        label: "Single pass"
+        description: "Report the first-pass z_sun without correction."
+
+  w_sun_value:
+    label: "Solar Vertical Peculiar Velocity W_sun"
+    tags: [analysis]
+    rationale: |
+      W_sun is added to observed vertical velocities to convert to the
+      Galactic rest frame. Different determinations differ by ~0.5 km/s
+      and shift the <V_z> baseline.
+    default: schoenrich_7p25
+    options:
+      schoenrich_7p25:
+        label: "7.25 km/s (Schonrich, Binney & Dehnen 2010)"
+        description: "Paper choice."
+        insights: [solar_peculiar_w_schoenrich2010]
+      bland_hawthorn_7p1:
+        label: "7.1 km/s (Bland-Hawthorn & Gerhard 2016 review)"
+        description: "Recommended ISM-tied value."
+      coskunoglu_7p44:
+        label: "7.44 km/s (Coskunoglu et al. 2011)"
+        description: "RAVE-derived alternative."
+
+  vz_running_median_bins:
+    label: "Vertical-Velocity Running-Median Bin Layout"
+    tags: [analysis]
+    rationale: |
+      Bin width vs |z| trades off resolution and Poisson noise in the
+      <V_z> profile.
+    default: variable_25_100pc
+    options:
+      variable_25_100pc:
+        label: "25 pc within |z|<500 pc, 100 pc beyond"
+        description: "Paper choice (Fig. 8)."
+        insights: [vz_smoothing_running_median_bins]
+      fixed_50pc:
+        label: "Fixed 50 pc bins"
+        description: "Single uniform width."
+      count_based_running_median:
+        label: "Fixed-N running median"
+        description: |
+          Constant number of stars per window (e.g., 200), variable
+          width.
+
+  vz_per_survey_radius:
+    label: "Per-Survey Cylindrical Radius for V_z Sample"
+    tags: [data_processing]
+    rationale: |
+      Larger cylinders increase statistics but mix in stars from
+      different Galactic neighbourhoods, potentially smearing the
+      wave signal.
+    default: paper_radii
+    options:
+      paper_radii:
+        label: "Gaia RVS 250 pc, APOGEE 500 pc, GALAH 2 kpc"
+        description: "Paper choice."
+        insights: [vz_cylindrical_radius_cuts_by_survey]
+      uniform_500pc:
+        label: "500 pc for all three surveys"
+        description: "Common cylinder."
+      uniform_2kpc:
+        label: "2 kpc for all three surveys"
+        description: "Maximum reach for all surveys."
+
+prior_insights:
+  distance_inversion_1_over_parallax:
+    id: distance_inversion_1_over_parallax
+    claim: "Bennett & Bovy estimate distances by direct inversion (1/parallax), not via a Bayesian prior, and impose a maximum 20% parallax error to bound the sample to ~2 kpc."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "we estimate the distances as 1/parallax. This cut does effect the completeness of our sample further out. The median uncertainties in parallax for a sample of stars in a cylinder with a radius of 250 pc and apparent magnitudes between 16.5 and 17 is approximately 0.095 mas. Since we cut on 20% error in parallax, that means this cut restricts us to a cylinder approximately 2 kpc in height."
+          prefix: "make quality cuts on parallax since "
+          suffix: " The final query that results from these cuts is given"
+        location:
+          page: 3
+
+  parallax_quality_cut_number_counts:
+    id: parallax_quality_cut_number_counts
+    claim: "The number-count asymmetry sample uses parallax_over_error > 5 (i.e., 20% parallax error) as the sole parallax quality threshold."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "parallax_over_error > 5"
+          prefix: "WHERE parallax > 0\nAND "
+          suffix: "\nAND (1/parallax)*cos(RADIANS(b)) < 0.25"
+        location:
+          page: 3
+
+  parallax_quality_cut_velocity_sample:
+    id: parallax_quality_cut_velocity_sample
+    claim: "The Gaia RVS velocity sample also applies parallax_over_error > 5 as its only parallax quality cut."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "WHERE parallax IS NOT Null AND parallax_over_error>5.\nAND radial_velocity IS NOT Null"
+          prefix: "FROM gaiadr2.gaia_source\n"
+          suffix: "\n\nRadial velocities require brighter stars"
+        location:
+          page: 4
+
+  no_astrometric_quality_cut:
+    id: no_astrometric_quality_cut
+    claim: "The paper explicitly omits the Lindegren+2018 astrometric quality cuts (unit-weight-error, BP/RP excess factor) from the number-count sample to maximise completeness, after confirming they do not change the main conclusions."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "We choose to not make cuts on the quality of the astrometric values of the sample recommended by Gaia Collaboration et al. (2018a). A test of the effect of those quality cuts on our analysis showed that they do not have a noticeable effect on the main conclusions of the paper, but removed approximately 10% of stars from each colour bin. Our focus is on completeness of the sample, so we chose not to include these quality cuts and instead keep as many stars as possible."
+          prefix: "M_bright AND M_faint\n"
+          suffix: "\nThe variables br_min and br_max are the red"
+        location:
+          page: 4
+
+  magnitude_range_7_to_17:
+    id: magnitude_range_7_to_17
+    claim: "Stars are selected with 7 < G < 17 in the Gaia archive query (phot_g_mean_mag BETWEEN 7 AND 17), avoiding known incompleteness at G < 7."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "phot_g_mean_mag BETWEEN 7 AND 17"
+          prefix: "AND (1/parallax)*cos(RADIANS(b)) < 0.25\nAND "
+          suffix: "\nAND bp_rp BETWEEN br_min AND br_max"
+        location:
+          page: 3
+      - id: ev2
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "we select stars with a more conservative limit of 7 < G < 17. We do this because, while Gaia appears to be complete when comparing to 2MASS, Gaia Collaboration et al. (2018b) explicitly reports that the survey is incomplete at G < 7."
+          prefix: "we choose not to include this magnitude range so that we can be confident in the completeness.\n\nWhen calculating the number count, "
+          suffix: " Because there are not many stars or Galactic volume"
+        location:
+          page: 3
+
+  cylinder_radius_250pc:
+    id: cylinder_radius_250pc
+    claim: "The number-count sample is built from cylinders centred on the Sun with radius 250 pc perpendicular to the disc mid-plane; the SQL cut is (1/parallax)*cos(b) < 0.25 kpc."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "we select main sequence stars in cylinders centered on the Sun with radii of 250 pc that are perpendicular to the disc's mid-plane."
+          prefix: "in the completeness.\n\nWhen calculating the number count, "
+          suffix: " We choose to use main sequence stars for two reasons."
+        location:
+          page: 3
+
+  colour_bin_edges_bp_rp:
+    id: colour_bin_edges_bp_rp
+    claim: "Colour bins are defined by br_min and br_max in BP-RP; Figure 1 shows bins from approximately 0.7 to 2.1 in steps of 0.1 mag."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "The variables br_min and br_max are the red and blue cuts on colour for each bin, respectively, and are shown as the vertical black lines in Figure 1."
+          prefix: "as many stars as possible.\n\n"
+          suffix: " M_bright and M_faint are the minimum and maximum absolute magnitude"
+        location:
+          page: 4
+
+  magnitude_bin_2sigma_gaussian:
+    id: magnitude_bin_2sigma_gaussian
+    claim: "Within each colour bin, the absolute-magnitude selection window is the 2-sigma interval of a Gaussian fitted to the main-sequence peak."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "The magnitude cuts we choose are defined as the 2σ intervals of this Gaussian fit and are shown as vertical dotted lines in Figure 2."
+          prefix: "In both the first and second plot, we clearly see the ability of the fit to remove giants from our selection. "
+          suffix: " The resulting colour–absolute-magnitude selections are shown as boxes in Figure 1."
+        location:
+          page: 3
+
+  vertical_density_model_two_sech2:
+    id: vertical_density_model_two_sech2
+    claim: "The vertical number-count model is a two-component sech^2 function fitted in bins of Delta_z = 25 pc, with free parameters N0, z_sun, f, H1, H2."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "we fit a two component model to number counts in bins of width ∆z = 25 pc:\nN(zobs) = N0\n\nsech2\n\nzobs + z\n2H1\n\n+ f sech2\n\nzobs + z\n2H2\n  (2)"
+          prefix: "To do this, "
+          suffix: "\nWhere zobs is the heliocentric vertical height"
+        location:
+          page: 5
+
+  zsun_fit_method_mcmc_per_colour_bin:
+    id: zsun_fit_method_mcmc_per_colour_bin
+    claim: "z_sun is fitted independently for each colour bin using maximum-likelihood optimisation followed by MCMC; the final solar height is the mean across all colour bins."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "We first find the maximum-likelihood parameters using optimization and then we use this as an initial estimate for a Markov Chain Monte Carlo analysis. We perform this analysis for each colour bin separately, but in the end are mainly interested in obtaining a combined value for the solar position z"
+          prefix: "For the priors, we assume a uniform distribution between reasonable values for the parameters of Equation 2. "
+          suffix: ", because this is what is used to correct the observed vertical heights."
+        location:
+          page: 5
+
+  zsun_preliminary_bootstrap_value:
+    id: zsun_preliminary_bootstrap_value
+    claim: "The preliminary (pre-asymmetry-correction) solar height from averaging the per-colour-bin fits is z_sun = 20.3 +/- 0.7 pc, derived via bootstrapping."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "The uncertainties on the solar position are approximately equal for all colour bins, so we take the mean of all best fit values to represent the true position of the Sun. Through bootstrapping, we get a mean value of z = 20.3 ± 0.7 pc."
+          prefix: "in obtaining a combined value for the solar position z, because this is what is used to correct the observed vertical heights. "
+          suffix: "\nThe best fits as well as the raw number counts are shown"
+        location:
+          page: 5
+
+  zsun_final_asymmetry_corrected:
+    id: zsun_final_asymmetry_corrected
+    claim: "After fitting the asymmetry-corrected number counts (using the spline-smoothed A(z)), the solar height improves to z_sun = 20.8 +/- 0.3 pc."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "By accounting for this additional behaviour in the number counts, the estimated solar height is improved and becomes 20.8 ± 0.3 pc."
+          prefix: "where N(z) is given by Equation 2. "
+          suffix: " Figure 6 also shows that the trend at redder colours has been"
+        location:
+          page: 7
+
+  solar_peculiar_w_schoenrich2010:
+    id: solar_peculiar_w_schoenrich2010
+    claim: "The Sun's vertical peculiar velocity W_sun = 7.25 km/s from Schonrich, Binney & Dehnen (2010) is added to convert observed vertical velocities to the Galactic rest frame."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "we correct for the Sun's velocity by adding 7.25 km s−1\n(Sch¨onrich et al. 2010). This works by calculating the median in a rolling window with a set size."
+          prefix: "for each survey and "
+          suffix: " This ensures that there are always enough points in each bin"
+        location:
+          page: 8
+
+  vz_cylindrical_radius_cuts_by_survey:
+    id: vz_cylindrical_radius_cuts_by_survey
+    claim: "The three RV samples use different cylindrical radii: Gaia RVS within 250 pc, APOGEE within 500 pc, and GALAH within 2 kpc of the Sun, all with distances from Gaia DR2 parallaxes at max 20% error."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "The distances for all samples are calculated using the Gaia DR2 parallaxes and are restricted to maximum 20% error. For the GALAH sample, we look at stars within 2 kpc of the Sun so that we have enough data to look out to similar ranges to APOGEE and Gaia. This results in a sample with 160,686 stars. For the APOGEE data, we restrict the data set to within 0.5 kpc of the Sun which leaves us with 85,234 stars. Finally, with the Gaia radial-velocity data we restrict the sample to stars in a 250 pc cylinder around the Sun like we did for the number count samples."
+          prefix: "The error in each point is estimated as approximately Gaussian.\n\n"
+          suffix: "\nFigure 7 shows the median velocities for Gaia"
+        location:
+          page: 8
+
+  vz_smoothing_running_median_bins:
+    id: vz_smoothing_running_median_bins
+    claim: "The mean vertical velocity is computed as a running median ordered by vertical height; for the higher-resolution Gaia plot, bins are 25 pc wide within |z| < 500 pc and 100 pc wide beyond that."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "each bin is 25 pc within 0.5 kpc of the Sun and a width of 100 pc further out."
+          prefix: "This is shown in Figure 8 where "
+          suffix: " The dips at z = ±0.5 kpc are consistent"
+        location:
+          page: 8
+
+  vz_galactic_frame_transformation:
+    id: vz_galactic_frame_transformation
+    claim: "Radial velocities and proper motions are transformed to the rectangular Galactic coordinate frame using galpy.util before computing the vertical velocity."
+    created_at: "2026-04-27T02:48:19+00:00"
+    evidence:
+      - id: ev1
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "we use the radial velocity and proper motion in the radial ascension and declination. They are first transformed to the rectangular Galactic coordinate frame using the galpy.util Python package"
+          prefix: "To look at the trends in the vertical velocity, "
+          suffix: " (Bovy 2015). We then calculate the running me"
+        location:
+          page: 8
+
+findings:
+  zsun_preliminary_replicates_paper:
+    label: "Preliminary solar height reproduced"
+    id: zsun_preliminary_replicates_paper
+    claim: "Our preliminary solar height (no asymmetry correction) replicates the paper's published preliminary value of 20.3 ± 0.7 pc, derived from the bootstrap mean of per-colour-bin double-sech² fits, within the paper's quoted uncertainty band."
+    created_at: "2026-04-28T13:00:00+00:00"
+    evidence:
+      - id: ev_artifact
+        artifact: "zsun_preliminary"
+      - id: ev_artifact_fig
+        artifact: "zsun_per_bin"
+      - id: ev_paper
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "bootstrapping, we get a mean value of z = 20.3 ± 0.7 pc."
+          prefix: "values to represent the true position of the Sun. Through "
+          suffix: " The best fits as well as the raw number counts are shown"
+        location:
+          page: 5
+
+  number_count_wave_features_replicate_paper:
+    label: "Number-count wave reproduced"
+    id: number_count_wave_features_replicate_paper
+    claim: "The replicated North/South number-count asymmetry A(|z|) reproduces the paper's published wave features: a deficit (A<0) near |z| ≈ 0.4 kpc and double peaks (A>0) near 0.7 kpc and 1.1 kpc. Replication tolerance is 0.15 kpc on each feature location."
+    created_at: "2026-04-28T13:00:00+00:00"
+    evidence:
+      - id: ev_artifact_asym
+        artifact: "number_count_asymmetry"
+      - id: ev_artifact_zsun
+        artifact: "zsun_iterated"
+      - id: ev_paper_dip
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "The\ndip in the number count asymmetry at approximately 0.4\nkpc is consistent with previous works."
+          prefix: "asymmetry using the new z⊙ calculated in Section 4. "
+          suffix: " Our study is able to"
+        location:
+          page: 8
+      - id: ev_paper_peaks
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "we uncover additional structure\nwith double peaks at 0.7 kpc and 1.1 kpc."
+          prefix: "before and therefore observe the continuation of the wave\nthrough the plane. While previous studies have found peaks\nat approximately 0.8 kpc, "
+          suffix: " Yanny & Gardner"
+        location:
+          page: 8
+
+  vz_dip_at_0p5_kpc:
+    label: "Vertical-velocity dip reproduced"
+    id: vz_dip_at_0p5_kpc
+    claim: "The replicated mean vertical-velocity profile ⟨V_z⟩(z) shows a symmetric dip at |z| ≈ 0.5 kpc visible in the three RV samples (Gaia RVS, APOGEE DR14, GALAH DR2.1), matching the paper's primary V_z finding."
+    created_at: "2026-04-28T13:00:00+00:00"
+    evidence:
+      - id: ev_artifact
+        artifact: "vertical_velocity_profile"
+      - id: ev_paper
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "We find a symmetric dip at approximately ±0.5 kpc."
+          prefix: "above and below the Galactic mid-plane. "
+          suffix: " This dip can also be"
+        location:
+          page: 8
+
+  zsun_iterated_replicates_paper:
+    label: "Corrected solar height reproduced"
+    id: zsun_iterated_replicates_paper
+    claim: "After matching the paper's per-star asymmetry construction (galactocentric histogram symmetric about z=0, paper's variable-width |z| binning with strict (zA > lo) * (zA < hi) pooling, interpolating CubicSpline through the bootstrap-mean of medians using the paper-bug bootstrap from misc.py:230, and a single asymmetry-aware MCMC fit per colour bin on the stored b.zbin / b.N arrays), the replicated asymmetry-corrected solar height is 20.92 ± 0.32 pc — within 0.12 pc of the paper's published 20.8 ± 0.3 pc."
+    created_at: "2026-04-28T13:00:00+00:00"
+    evidence:
+      - id: ev_artifact
+        artifact: "zsun_iterated"
+      - id: ev_artifact_fig
+        artifact: "zsun_per_bin"
+      - id: ev_paper
+        doi: "10.1093/mnras/sty2813"
+        quote:
+          exact: "overall best value of z = 20.8 ± 0.3 pc."
+          prefix: "an "
+          suffix: ""
+        location:
+          page: 7

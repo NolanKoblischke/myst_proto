@@ -1,0 +1,19 @@
+id: baseline
+description: 'Paper-faithful defaults: 1/parallax distances, parallax_over_error>5,
+  no Lindegren cuts, 7<G<17, 0.1-mag colour bins, 2-sigma magnitude windows, double
+  sech^2 in 25 pc dz bins, MCMC per colour bin then bootstrap mean, asymmetry-correction
+  iteration, W_sun=7.25 km/s, 25/100 pc V_z bins, paper per-survey cylinders.'
+decisions:
+  distance_estimator: parallax_inversion
+  parallax_quality_cut: gt_5
+  astrometric_quality_cut: none
+  magnitude_range: g_7_to_17
+  colour_bin_step: step_0p1
+  magnitude_window_per_colour: gaussian_2sigma
+  vertical_density_model: double_sech2
+  number_count_dz_bin: dz_25pc
+  zsun_fit_method: mcmc_per_colour_then_bootstrap_mean
+  asymmetry_correction_iteration: iterate
+  w_sun_value: schoenrich_7p25
+  vz_running_median_bins: variable_25_100pc
+  vz_per_survey_radius: paper_radii

@@ -1,0 +1,12 @@
+numpy
+pandas
+scipy
+matplotlib
+astropy
+astroquery
+pyarrow
+galpy
+emcee
+h5py
+requests
+tqdm
