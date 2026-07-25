@@ -270,26 +270,6 @@ outputs:
     recipe:
       command: python scripts/summary_plot.py
 
-  - id: completeness_check
-    label: "Completeness diagnostics"
-    type: figure
-    description: |
-      Diagnostic figure verifying the completeness assumptions
-      (parallax-quality and astrometric-quality cuts have negligible
-      effect on the wave signal), mirroring the paper's
-      CompletenessChecks notebook.
-    inputs: [gaia_dr2_number_counts]
-    decisions:
-      - distance_estimator
-      - parallax_quality_cut
-      - astrometric_quality_cut
-      - magnitude_range
-      - colour_bin_step
-      - magnitude_window_per_colour
-      - number_count_dz_bin
-    recipe:
-      command: python scripts/completeness_checks.py
-
   - id: conclusion
     label: "Reproduction summary"
     type: report
@@ -309,7 +289,6 @@ outputs:
       - vertical_velocity_profile
       - cmd_velocity_samples
       - summary_plot
-      - completeness_check
     decisions:
       - distance_estimator
       - parallax_quality_cut

@@ -1,6 +1,6 @@
 {
-  "value": 20.341069348642392,
-  "error": 0.6752524718250089,
+  "value": 20.34,
+  "error": 0.68,
   "bootstrap_n": 100000,
   "n_colour_bins": 15,
   "units": "pc",

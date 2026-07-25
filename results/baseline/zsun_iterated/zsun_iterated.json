@@ -1,8 +1,8 @@
 {
-  "value": 20.917409417545358,
-  "error": 0.3194618721201216,
-  "value_preliminary": 20.341069348642392,
-  "error_preliminary": 0.6752524718250089,
+  "value": 20.92,
+  "error": 0.32,
+  "value_preliminary": 20.34,
+  "error_preliminary": 0.68,
   "per_bin_brmin": [
     0.7,
     0.7999999999999999,

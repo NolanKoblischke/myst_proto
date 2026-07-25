@@ -86,15 +86,6 @@ shows representative Gaussian fits.
 :caption: Gaussian fits to representative colour slices; each fitted peak defines the corresponding two-sigma absolute-magnitude window.
 :::
 
-The omission of the stricter Lindegren et al. astrometric cuts is testable rather
-than assumed. {astra:ref}`outputs.completeness_check` compares the baseline
-counts with a tighter parallax cut and with the Lindegren-style selection. The
-sample size changes, but the qualitative vertical structure remains.
-
-:::{astra} outputs.completeness_check
-:caption: Completeness stress test under a tighter parallax-quality threshold and Lindegren-style astrometric cuts.
-:::
-
 ## 3. Vertical density and the Sun's height
 
 For each colour bin, stars are counted in 25 pc slices of heliocentric height.

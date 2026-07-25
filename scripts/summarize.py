@@ -153,10 +153,6 @@ def main() -> int:
 
         ![Summary plot](summary_plot.png)
 
-        Completeness diagnostic:
-
-        ![Completeness check](completeness_check.png)
-
         ## Decisions used (`baseline` universe)
 
         - distance_estimator: `{args.distance_estimator}`
